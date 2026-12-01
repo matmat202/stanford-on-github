@@ -185,3 +185,28 @@ export function decodeState(search, { langs, orgs }) {
     sort: pick('sort', (v) => SORTS.includes(v)) || 'stars',
   };
 }
+
+// When a view comes up empty, the ways out: each relaxes ONE thing the visitor set (drops
+// the group, the language, the kind, one search word, widens a sort-implied window, or
+// lets quiet repos' issues in) and is offered only if it would show something. `count`
+// runs the page's own filter on a candidate state, so a suggestion's number is exactly
+// what tapping it shows. Most results first, ties in the order below; at most four.
+export function loosenings(state, count) {
+  const s = { kind: '', lang: '', org: '', q: '', sort: 'stars', quiet: false, view: 'repos', ...state };
+  const out = [];
+  const add = (what, patch, word) => out.push({ what, patch, word, i: out.length });
+  if (s.org) add('org', { org: '' });
+  if (s.lang) add('lang', { lang: '' });
+  if (s.kind) add('kind', { kind: '' });
+  if (s.view === 'repos' && (s.sort === 'new' || s.sort === 'rising')) add('sort', { sort: 'stars' });
+  if (s.view === 'issues' && !s.quiet) add('quiet', { quiet: true });
+  const words = [...new Set(s.q.trim().split(/\s+/).filter(Boolean))];
+  if (words.length === 1) add('q', { q: '' }, words[0]);
+  else words.forEach((w, k) => add('word', { q: words.filter((_, j) => j !== k).join(' ') }, w));
+  return out
+    .map((c) => ({ ...c, n: count({ ...s, ...c.patch }) }))
+    .filter((c) => c.n > 0)
+    .sort((a, b) => b.n - a.n || a.i - b.i)
+    .slice(0, 4)
+    .map(({ i, ...c }) => c);
+}

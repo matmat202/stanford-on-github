@@ -143,6 +143,10 @@ eq('unknown values fall back', L.decodeState('?kind=evil&lang=Cobol&org=zz&sort=
 
 // --- the shipped data -------------------------------------------------------------------
 const here = fileURLToPath(new URL('.', import.meta.url));
+// The extract the shipped data is checked against. A staged copy in a session worktree
+// sits behind a symlink to the main tree's .publish, and node resolves `here` through it,
+// so '../data/' would be the main tree's extract, not the one this data was built from.
+const raw_dir = process.env.SOG_RAW_DIR ? process.env.SOG_RAW_DIR.replace(/\/?$/, '/') : here + '../data/';
 const D = JSON.parse(readFileSync(here + 'data/repos.json', 'utf8'));
 { // The page must route every "ago" through asOf; one call left on the bare snapshot date
   // brings back "pushed today" on 17-day-old data. The staged copy has app.js beside it too.
@@ -195,7 +199,7 @@ ok('issue keys are unique', new Set(D.issues.map((i) => `${i[0]}#${i[1]}`)).size
 ok('issue dates are ISO days', D.issues.every((i) => /^\d{4}-\d{2}-\d{2}$/.test(i[4]) && /^\d{4}-\d{2}-\d{2}$/.test(i[5])));
 ok('issue count is what the counts say', D.counts.issues === D.issues.length);
 let raw = null;
-try { raw = JSON.parse(readFileSync(here + '../data/issues.raw.json', 'utf8')); } catch { /* staged copy: no extract */ }
+try { raw = JSON.parse(readFileSync(raw_dir + 'issues.raw.json', 'utf8')); } catch { /* staged copy: no extract */ }
 if (raw) {
   const assigned = new Set(raw.items.filter((i) => i.assignees).map((i) => `${i.repo.toLowerCase()}#${i.number}`));
   ok('the extract has assigned issues to drop (positive control)', assigned.size > 0);
@@ -219,7 +223,7 @@ if (raw) {
   eq('every shown tag finds its own repo', miss.map((r) => r[0]).slice(0, 5), []);
 }
 let gh = null;
-try { gh = JSON.parse(readFileSync(here + '../data/github.raw.json', 'utf8')); } catch { /* staged copy: no extract */ }
+try { gh = JSON.parse(readFileSync(raw_dir + 'github.raw.json', 'utf8')); } catch { /* staged copy: no extract */ }
 if (gh) {
   // The same for repos, against GitHub's API records (fetch.py, data/github.raw.json).
   const byName = new Map(gh.repos.map((r) => [r.full_name, r]));
@@ -280,7 +284,7 @@ ok('staleNote speaks once the snapshot is two days old',
 }
 { // The shipped gains, recomputed from the snapshot history build.py read.
   let hist = null;
-  try { hist = JSON.parse(readFileSync(here + '../data/stars.history.json', 'utf8')); } catch { /* staged copy: no history */ }
+  try { hist = JSON.parse(readFileSync(raw_dir + 'stars.history.json', 'utf8')); } catch { /* staged copy: no history */ }
   const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
   ok('every row has a gain column', D.repos.every((r) => r.length === 11 && (r[L.R.GAIN] === null || Number.isInteger(r[L.R.GAIN]))));
   if (hist) {
@@ -301,6 +305,31 @@ ok('staleNote speaks once the snapshot is two days old',
     ok('shipped: rising is gain, then stars, then name, pair by pair', ordered(L.sortRepos(known, 'rising'),
       [(a, b) => b[L.R.GAIN] - a[L.R.GAIN], (a, b) => b[L.R.STARS] - a[L.R.STARS], (a, b) => cmp(a[0].toLowerCase(), b[0].toLowerCase())]));
   }
+}
+
+{ // The empty state's ways out: each relaxes one setting, its number is what tapping it shows.
+  const count = (st) => L.filterRepos(repos, kinds, { ...st, fetched: F }).length;
+  const st = { org: 'a', lang: 'C', kind: 'lab', q: 'nlp vectors', sort: 'stars' };
+  eq('loosen: nothing matches the fixture state', count(st), 0);
+  const ways = L.loosenings(st, count);
+  // only dropping the group reaches b/glove (C, lab, "nlp" + "vectors")
+  eq('loosen: only ways that show something, most first', ways.map((c) => [c.what, c.n]), [['org', 1]]);
+  ok('loosen: every number is what its patch shows', ways.every((c) => c.n === count({ ...st, ...c.patch })));
+  const st2 = { lang: 'Python', q: 'word vectors' };
+  const w2 = L.loosenings(st2, count);
+  eq('loosen: dropping a filter beats dropping a word', w2.map((c) => [c.what, c.word ?? '', c.n]), [['lang', '', 1]]);
+  const st3 = { q: 'cafe nlp lectures' };
+  eq('loosen: no single dropped word rescues three disjoint ones', L.loosenings(st3, count).map((c) => c.patch.q), []);
+  const st4 = { q: 'python julia' };
+  eq('loosen: one word dropped names the word it drops', L.loosenings(st4, count).map((c) => [c.word, c.patch.q, c.n]), [['python', 'julia', 1], ['julia', 'python', 3]].sort((a, b) => b[2] - a[2]));
+  eq('loosen: one search word offers clearing it', L.loosenings({ q: 'zzz', kind: 'club' }, count).map((c) => [c.what, c.word, c.patch, c.n]), [['q', 'zzz', { q: '' }, 1]]);
+  eq('loosen: a repeated word is offered once', L.loosenings({ q: 'nlp nlp', lang: 'Julia' }, count).map((c) => [c.what, c.n]), [['lang', 1], ['q', 1]]);
+  eq('loosen: the new window widens to every repo by stars', L.loosenings({ sort: 'new', lang: 'Julia' }, count).map((c) => [c.what, c.patch, c.n]), [['lang', {lang: ''}, 2], ['sort', { sort: 'stars' }, 1]]);
+  const many = L.loosenings({ org: 'd', lang: 'Python', kind: 'course', q: 'a b' }, () => 5);
+  eq('loosen: at most four, in a fixed order on a tie', many.map((c) => c.what), ['org', 'lang', 'kind', 'word']);
+  eq('loosen: nothing set offers nothing', L.loosenings({}, () => 9), []);
+  const iss = L.loosenings({ view: 'issues', sort: 'new' }, () => 2);
+  eq('loosen: issues ignore sort but offer quiet repos', iss.map((c) => c.what), ['quiet']);
 }
 
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);

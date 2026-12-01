@@ -1,4 +1,4 @@
-import { R, I, topicQuery, filterRepos, sortRepos, filterIssues, sortIssues, isQuiet, fmtStars, fmtGain, ago, asOf, staleNote, isNew, encodeState, decodeState } from './sog-logic.js';
+import { R, I, topicQuery, filterRepos, sortRepos, filterIssues, sortIssues, isQuiet, fmtStars, fmtGain, ago, asOf, staleNote, isNew, encodeState, decodeState, loosenings } from './sog-logic.js';
 
 const $ = (id) => document.getElementById(id);
 const PAGE = 50;
@@ -84,11 +84,24 @@ function issueRow(i, k) {
   return li;
 }
 
+const matching = (st) => st.view === 'issues'
+  ? filterIssues(D.issues, repoBy, orgKind, { ...st, fetched: D.issues_fetched, orgName })
+  : filterRepos(D.repos, orgKind, { ...st, fetched: D.fetched, orgName });
+
+// What each way out says: "Any language (12)", "Without “rust” (40)".
+function loosenLabel(c) {
+  if (c.what === 'org') return `All groups, not just ${orgName.get(state.org) || state.org}`;
+  if (c.what === 'lang') return `Any language, not just ${state.lang}`;
+  if (c.what === 'kind') return `Everything, not just ${KIND_LABEL[state.kind].toLowerCase()}`;
+  if (c.what === 'sort') return state.sort === 'new' ? 'Any year, by stars' : 'Every repo, by stars';
+  if (c.what === 'quiet') return 'Include quiet repos';
+  if (c.what === 'q') return `Without the search “${c.word}”`;
+  return `Without “${c.word}”`;
+}
+
 function draw() {
   const issues = state.view === 'issues';
-  const list = issues
-    ? sortIssues(filterIssues(D.issues, repoBy, orgKind, { ...state, fetched: D.issues_fetched, orgName }))
-    : sortRepos(filterRepos(D.repos, orgKind, { ...state, fetched: D.fetched, orgName }), state.sort);
+  const list = issues ? sortIssues(matching(state)) : sortRepos(matching(state), state.sort);
   const unit = issues ? ['open issue', 'open issues'] : ['repo', 'repos'];
   const bits = [`${fmt(list.length)} ${list.length === 1 ? unit[0] : unit[1]}`];
   if (issues) { const n = new Set(list.map((i) => i[I.REPO])).size; bits[0] += ` in ${fmt(n)} ${n === 1 ? 'repo' : 'repos'}`; }
@@ -111,7 +124,18 @@ function draw() {
   ol.replaceChildren();
   if (!list.length) {
     const li = document.createElement('li'); li.className = 'empty';
-    li.textContent = 'Nothing matches. Try fewer words, another language, or Everything.';
+    const ways = loosenings(state, (st) => matching(st).length);
+    li.textContent = ways.length ? 'Nothing matches all of that. Closest:' : 'Nothing matches. Try other words.';
+    if (ways.length) {
+      const ul = document.createElement('ul'); ul.className = 'ways';
+      for (const c of ways) {
+        const b = document.createElement('button'); b.type = 'button'; b.dataset.what = c.what;
+        b.textContent = `${loosenLabel(c)} (${fmt(c.n)})`;
+        b.addEventListener('click', () => set(c.patch));
+        const w = document.createElement('li'); w.append(b); ul.append(w);
+      }
+      li.append(ul);
+    }
     ol.append(li);
   }
   list.slice(0, state.shown).forEach((x, i) => ol.append(issues ? issueRow(x, i) : row(x, i)));
