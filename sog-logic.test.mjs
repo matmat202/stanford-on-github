@@ -330,6 +330,12 @@ ok('staleNote speaks once the snapshot is two days old',
   eq('loosen: nothing set offers nothing', L.loosenings({}, () => 9), []);
   const iss = L.loosenings({ view: 'issues', sort: 'new' }, () => 2);
   eq('loosen: issues ignore sort but offer quiet repos', iss.map((c) => c.what), ['quiet']);
+  // Only `what` was checked here, so a patch of `{ quiet: false }` -- a way out that changes
+  // nothing -- passed. Against a count that answers to quiet it does not just mis-patch: the
+  // way out disappears, because its own number comes back 0 and it is filtered (2026-12-02).
+  const quietCount = (st) => (st.quiet ? 4 : 0);
+  eq('loosen: the quiet way out patches quiet true, and its number is what that shows',
+    L.loosenings({ view: 'issues' }, quietCount).map((c) => [c.what, c.patch, c.n]), [['quiet', { quiet: true }, 4]]);
 }
 
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);
