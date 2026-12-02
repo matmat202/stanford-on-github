@@ -359,6 +359,22 @@ ok('staleNote speaks once the snapshot is two days old',
   ok('stanfordnlp links to nlp.stanford.edu', L.orgSite(D.orgs.find((o) => o.login === 'stanfordnlp')?.site)?.label === 'nlp.stanford.edu');
   eq('every shipped website that links is http(s) with a dotted host', withSite.map((o) => L.orgSite(o.site)).filter((x) => x && !/^https?:\/\/[^/@\s]+\.[^/@\s]+/.test(x.href)), []);
   ok('nearly every shipped website links', withSite.filter((o) => L.orgSite(o.site)).length >= withSite.length - 3, `${withSite.filter((o) => !L.orgSite(o.site)).map((o) => o.site)}`);
+  // The label is host + path + search, and each of those three was unpinned (hand-mutated
+  // 2026-12-02, after the equivalence sweep was extended to reach this function). bin/mutwatch
+  // cannot find these: swapping `u.host` for `u.hostname` or dropping `u.search` is not in its
+  // operator set, so only a test says so. A port belongs in the label, a query belongs in the
+  // label, and a fragment belongs in the href but NOT in the label.
+  eq('site: a port is kept in the label', site('https://cs.stanford.edu:8443/x'), ['https://cs.stanford.edu:8443/x', 'cs.stanford.edu:8443/x']);
+  eq('site: a default port is dropped by URL, from both', site('http://cs.stanford.edu:80/x'), ['http://cs.stanford.edu/x', 'cs.stanford.edu/x']);
+  eq('site: a query is kept in the label', site('cs.stanford.edu/s?q=1'), ['https://cs.stanford.edu/s?q=1', 'cs.stanford.edu/s?q=1']);
+  eq('site: a fragment is kept in the link but not the label', site('cs.stanford.edu/p#frag'), ['https://cs.stanford.edu/p#frag', 'cs.stanford.edu/p']);
+  // The scheme test is deliberately case-insensitive and allows the digits, +, . and - that
+  // RFC 3986 allows. Without the /i an uppercase address would be read as a bare host and
+  // refused; with a bare [a-z]+ an odd-but-legal scheme would be too, and 'a+b.c-d:x' would
+  // be glued behind https:// and pass as a dotted host instead of being refused as a scheme.
+  eq('site: an uppercase scheme is a scheme', site('HTTP://CS.STANFORD.EDU/A'), ['http://cs.stanford.edu/A', 'cs.stanford.edu/A']);
+  eq('site: an odd but legal scheme is refused, not read as a host', site('a+b.c-d:x.stanford.edu'), null);
+  eq('site: host:port with no scheme reads as a scheme, and is refused', site('cs.stanford.edu:8443/x'), null);
 }
 
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);
