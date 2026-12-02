@@ -1,4 +1,4 @@
-import { R, I, topicQuery, filterRepos, sortRepos, filterIssues, sortIssues, isQuiet, fmtStars, fmtGain, ago, asOf, staleNote, isNew, encodeState, decodeState, loosenings } from './sog-logic.js';
+import { R, I, topicQuery, filterRepos, sortRepos, filterIssues, sortIssues, isQuiet, fmtStars, fmtGain, ago, asOf, staleNote, isNew, encodeState, decodeState, loosenings, orgSite } from './sog-logic.js';
 
 const $ = (id) => document.getElementById(id);
 const PAGE = 50;
@@ -9,6 +9,7 @@ let D = null;
 let orgKind = new Map();
 let orgName = new Map();
 let repoBy = new Map();
+let orgBy = new Map();
 const state = { view: 'repos', quiet: false, kind: '', lang: '', org: '', q: '', sort: 'stars', shown: PAGE };
 // The visitor's own calendar date, for the words "today" and "N days ago".
 const TODAY = ((d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date());
@@ -120,6 +121,7 @@ function draw() {
     b.addEventListener('click', () => set({ org: '' }));
     slot.append(b);
   }
+  drawOrgCard();
   const ol = $('repos');
   ol.replaceChildren();
   if (!list.length) {
@@ -142,6 +144,27 @@ function draw() {
   const more = $('more');
   more.hidden = list.length <= state.shown;
   more.textContent = `Show more (${fmt(list.length - state.shown)} left)`;
+}
+
+// Filtered to one group, say what it is and where it lives: its profile's own words, its
+// counts, and links to its GitHub page and website. Nothing else on the page links to an org.
+function drawOrgCard() {
+  const card = $('orgCard');
+  const o = state.org && orgBy.get(state.org);
+  card.hidden = !o;
+  if (!o) { card.replaceChildren(); return; }
+  const h = document.createElement('div'); h.className = 'oh';
+  const nm = document.createElement('strong'); nm.textContent = o.name;
+  h.append(nm, ` · ${KIND_SHORT[o.kind]} · ${fmt(o.repos)} ${o.repos === 1 ? 'repo' : 'repos'} · ★ ${fmt(o.stars)}`);
+  card.replaceChildren(h);
+  const words = o.verified || o.desc;
+  if (words) { const d = document.createElement('div'); d.className = 'od'; d.textContent = words; card.append(d); }
+  const links = document.createElement('div'); links.className = 'ol';
+  const link = (href, text) => { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; return a; };
+  links.append(link(`https://github.com/${o.login}`, `github.com/${o.login}`));
+  const site = orgSite(o.site);
+  if (site) links.append(link(site.href, site.label));
+  card.append(links);
 }
 
 function sync() {
@@ -185,6 +208,7 @@ async function main() {
   orgKind = new Map(D.orgs.map((o) => [o.login, o.kind]));
   orgName = new Map(D.orgs.map((o) => [o.login, o.name]));
   repoBy = new Map(D.repos.map((r) => [r[R.NAME], r]));
+  orgBy = new Map(D.orgs.map((o) => [o.login, o]));
   $('ifetched').textContent = D.issues_fetched;
   const openNow = filterIssues(D.issues, repoBy, orgKind, { fetched: D.issues_fetched }).length;
   $('issuesTab').textContent = `Good first issues (${fmt(openNow)})`;

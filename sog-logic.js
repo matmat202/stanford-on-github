@@ -210,3 +210,17 @@ export function loosenings(state, count) {
     .slice(0, 4)
     .map(({ i, ...c }) => c);
 }
+
+// An org profile's "website" field, as a link a visitor can follow, or null. The field is
+// free text: 33 of the 167 shown carry no scheme ("nlp.stanford.edu"), and one is an email
+// address, which must not become https://m3nt@hotmail.com -- a link to hotmail.com.
+// Only http(s) survives; the label drops the scheme and a trailing slash.
+export function orgSite(blog) {
+  let s = String(blog ?? '').trim();
+  if (!s || /\s/.test(s)) return null;
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(s)) s = `https://${s}`;
+  let u;
+  try { u = new URL(s); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol) || u.username || u.password || !u.hostname.includes('.')) return null;
+  return { href: u.href, label: (u.host + u.pathname + u.search).replace(/\/$/, '') };
+}

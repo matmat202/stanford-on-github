@@ -338,5 +338,26 @@ ok('staleNote speaks once the snapshot is two days old',
     L.loosenings({ view: 'issues' }, quietCount).map((c) => [c.what, c.patch, c.n]), [['quiet', { quiet: true }, 4]]);
 }
 
+{ // The org panel's website link: the profile field is free text (2026-12-02).
+  const site = (b) => { const x = L.orgSite(b); return x && [x.href, x.label]; };
+  eq('site: a bare host gets https', site('nlp.stanford.edu'), ['https://nlp.stanford.edu/', 'nlp.stanford.edu']);
+  eq('site: a path is kept, a trailing slash dropped from the label', site(' www.stanford.edu/~boyd/ '), ['https://www.stanford.edu/~boyd/', 'www.stanford.edu/~boyd']);
+  eq('site: http stays http', site('http://cs231n.stanford.edu'), ['http://cs231n.stanford.edu/', 'cs231n.stanford.edu']);
+  eq('site: an email address is not a link to its mail host', site('m3nt@hotmail.com'), null);
+  eq('site: no javascript: links', site('javascript:alert(1)'), null);
+  // A bare 'javascript:alert(1)' has no host, so the dotted-host rule alone refused it and a
+  // dropped protocol check still passed; this one has a host, and only the protocol check stops it.
+  eq('site: no javascript: links even with a dotted host', site('javascript://x.stanford.edu/%0aalert(1)'), null);
+  eq('site: no ftp links', site('ftp://files.stanford.edu'), null);
+  eq('site: no mailto: links', site('mailto:a@stanford.edu'), null);
+  eq('site: empty, spaced or dotless is nothing', [site(''), site(null), site('Stanford University'), site('localhost')], [null, null, null, null]);
+  const withSite = D.orgs.filter((o) => o.site);
+  ok('shipped orgs carry their website', withSite.length >= 100, withSite.length);
+  ok('shipped orgs carry their description', D.orgs.filter((o) => o.desc).length >= 80);
+  ok('stanfordnlp links to nlp.stanford.edu', L.orgSite(D.orgs.find((o) => o.login === 'stanfordnlp')?.site)?.label === 'nlp.stanford.edu');
+  eq('every shipped website that links is http(s) with a dotted host', withSite.map((o) => L.orgSite(o.site)).filter((x) => x && !/^https?:\/\/[^/@\s]+\.[^/@\s]+/.test(x.href)), []);
+  ok('nearly every shipped website links', withSite.filter((o) => L.orgSite(o.site)).length >= withSite.length - 3, `${withSite.filter((o) => !L.orgSite(o.site)).map((o) => o.site)}`);
+}
+
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
