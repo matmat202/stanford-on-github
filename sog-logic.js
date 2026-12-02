@@ -216,8 +216,10 @@ export function loosenings(state, count) {
 // address, which must not become https://m3nt@hotmail.com -- a link to hotmail.com.
 // Only http(s) survives; the label drops the scheme and a trailing slash.
 export function orgSite(blog) {
-  let s = String(blog ?? '').trim();
-  if (!s || /\s/.test(s)) return null;
+  // A non-string is nothing: String(0) is '0', and new URL('https://0') is 0.0.0.0.
+  let s = typeof blog === 'string' ? blog.trim() : '';
+  // Free text after the address ("lab.stanford.edu (old)") would ride along as %20(old).
+  if (/\s/.test(s)) return null;
   if (!/^[a-z][a-z0-9+.-]*:/i.test(s)) s = `https://${s}`;
   let u;
   try { u = new URL(s); } catch { return null; }

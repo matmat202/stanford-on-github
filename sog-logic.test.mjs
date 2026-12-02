@@ -350,6 +350,8 @@ ok('staleNote speaks once the snapshot is two days old',
   eq('site: no javascript: links even with a dotted host', site('javascript://x.stanford.edu/%0aalert(1)'), null);
   eq('site: no ftp links', site('ftp://files.stanford.edu'), null);
   eq('site: no mailto: links', site('mailto:a@stanford.edu'), null);
+  eq('site: words after the address are not part of the link', site('cs.stanford.edu/people (old site)'), null);
+  eq('site: a number is not a host', [site(0), site(127.1)], [null, null]);
   eq('site: empty, spaced or dotless is nothing', [site(''), site(null), site('Stanford University'), site('localhost')], [null, null, null, null]);
   const withSite = D.orgs.filter((o) => o.site);
   ok('shipped orgs carry their website', withSite.length >= 100, withSite.length);
