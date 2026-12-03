@@ -148,13 +148,13 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 // so '../data/' would be the main tree's extract, not the one this data was built from.
 const raw_dir = process.env.SOG_RAW_DIR ? process.env.SOG_RAW_DIR.replace(/\/?$/, '/') : here + '../data/';
 const D = JSON.parse(readFileSync(here + 'data/repos.json', 'utf8'));
-{ // The page must route every "ago" through asOf; one call left on the bare snapshot date
+{ // The page must route every "ago" (and issueWhen, which wraps two) through asOf; one call left on the bare snapshot date
   // brings back "pushed today" on 17-day-old data. The staged copy has app.js beside it too.
   let app = '';
   try { app = readFileSync(here + 'app.js', 'utf8'); } catch { /* no app.js: nothing to check */ }
   if (app) {
-    const calls = [...app.matchAll(/\bago\(([^()]*(?:\([^()]*\))?[^()]*)\)/g)].map((m) => m[1]);
-    ok('app.js calls ago', calls.length >= 3, `found ${calls.length}`);
+    const calls = [...app.matchAll(/\b(?:ago|issueWhen)\(([^()]*(?:\([^()]*\))?[^()]*)\)/g)].map((m) => m[1]);
+    ok('app.js calls ago (or issueWhen, which calls it)', calls.length >= 3, `found ${calls.length}`);
     eq('every ago in app.js is measured asOf the visitor', calls.filter((c) => !/,\s*asOf\(/.test(c)), []);
     ok('app.js shows the stale note', /staleNote\(D\.fetched, TODAY\)/.test(app));
   }
@@ -375,6 +375,27 @@ ok('staleNote speaks once the snapshot is two days old',
   eq('site: an uppercase scheme is a scheme', site('HTTP://CS.STANFORD.EDU/A'), ['http://cs.stanford.edu/A', 'cs.stanford.edu/A']);
   eq('site: an odd but legal scheme is refused, not read as a host', site('a+b.c-d:x.stanford.edu'), null);
   eq('site: host:port with no scheme reads as a scheme, and is refused', site('cs.stanford.edu:8443/x'), null);
+}
+
+{ // Stale issues: untouched for more than 365 days before the snapshot, and the divider index.
+  const is = (c, u) => ['a/x', 1, 't', [], c, u, 0];
+  ok('stale: 365 days untouched is not stale, 366 is', !L.isStaleIssue(is('2025-01-01', '2025-10-26'), F) && L.isStaleIssue(is('2025-01-01', '2025-10-25'), F));
+  ok('stale: relative to the snapshot, not today', !L.isStaleIssue(is('2024-01-01', '2025-06-01'), '2026-01-01') && L.isStaleIssue(is('2024-01-01', '2025-06-01'), '2026-12-01'));
+  ok('stale: no update date is stale', L.isStaleIssue(is('2025-01-01', ''), F));
+  // four, sorted the way the page sorts them: fresh, fresh, stale, stale
+  const four = L.sortIssues([is('2023-01-01', '2024-03-01'), is('2026-01-01', '2026-10-01'), is('2020-01-01', '2022-01-01'), is('2025-01-01', '2026-02-01')]);
+  eq('staleFrom: index of the first stale issue in the sorted list', L.staleFrom(four, F), 2);
+  eq('staleFrom: -1 when none is stale', L.staleFrom(four.slice(0, 2), F), -1);
+  eq('staleFrom: 0 when all are', L.staleFrom(four.slice(2), F), 0);
+  eq('when: opened and updated both shown', L.issueWhen(is('2024-01-09', '2026-03-10'), '2026-12-01'), 'opened 3 years ago · updated 9 months ago');
+  eq('when: one clause when they read the same', L.issueWhen(is('2026-10-22', '2026-10-22'), '2026-12-01'), 'opened 40 days ago');
+  eq('when: same ago text from different days is one clause', L.issueWhen(is('2026-11-29', '2026-11-30'), '2026-12-29'), 'opened 30 days ago · updated 29 days ago');
+  eq('when: missing update date', L.issueWhen(is('2026-10-22', ''), '2026-12-01'), 'opened 40 days ago');
+  // shipped: the divider must split the default list into fresh-then-stale, never interleaved.
+  const rb = new Map(D.repos.map((r) => [r[0], r])), ok2 = new Map(D.orgs.map((o) => [o.login, o.kind]));
+  const shown = L.sortIssues(L.filterIssues(D.issues, rb, ok2, { fetched: D.issues_fetched }));
+  const k = L.staleFrom(shown, D.issues_fetched);
+  ok('shipped: every issue after the divider is stale, none before it', k >= 0 && shown.every((i, j) => L.isStaleIssue(i, D.issues_fetched) === (j >= k)), `k=${k}`);
 }
 
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);

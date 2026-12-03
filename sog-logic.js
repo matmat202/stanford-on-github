@@ -123,6 +123,20 @@ export function sortIssues(list) {
     || b[I.NUM] - a[I.NUM]);
 }
 
+// An issue is "stale" when nothing has happened on it (comment, label, assignment) in the
+// 365 days before the snapshot. 107 of the 138 shown on 2026-12-01 were: still open, but
+// a newcomer should ask before starting. sortIssues puts them last, so the page draws one
+// divider at the first; staleFrom finds it (-1 when there is none).
+export const isStaleIssue = (i, fetched) => !i[I.UPDATED] || t(fetched) - t(i[I.UPDATED]) > 365 * DAY;
+export const staleFrom = (sorted, fetched) => sorted.findIndex((i) => isStaleIssue(i, fetched));
+
+// "opened 2 years ago · updated 9 months ago": a row said only "updated", so a 2023 issue
+// touched in March read as recent. One clause when the two say the same thing.
+export function issueWhen(i, fetched) {
+  const o = ago(i[I.CREATED], fetched), u = ago(i[I.UPDATED], fetched);
+  return !u || o === u ? `opened ${o}` : `opened ${o} · updated ${u}`;
+}
+
 // "+1.2k", "+37", "0", "−4": a gain as a row shows it.
 export function fmtGain(n) {
   if (!Number.isFinite(n)) return '';

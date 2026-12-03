@@ -1,4 +1,4 @@
-import { R, I, topicQuery, filterRepos, sortRepos, filterIssues, sortIssues, isQuiet, fmtStars, fmtGain, ago, asOf, staleNote, isNew, encodeState, decodeState, loosenings, orgSite } from './sog-logic.js';
+import { R, I, topicQuery, filterRepos, sortRepos, filterIssues, sortIssues, isQuiet, staleFrom, issueWhen, fmtStars, fmtGain, ago, asOf, staleNote, isNew, encodeState, decodeState, loosenings, orgSite } from './sog-logic.js';
 
 const $ = (id) => document.getElementById(id);
 const PAGE = 50;
@@ -75,7 +75,7 @@ function issueRow(i, k) {
   if (r[R.LANG]) { const l = document.createElement('span'); l.textContent = r[R.LANG]; m.append(l); }
   const u = document.createElement('span');
   const c = i[I.COMMENTS];
-  u.textContent = `updated ${ago(i[I.UPDATED], asOf(D.issues_fetched, TODAY))} · ${c ? `${c} ${c === 1 ? 'comment' : 'comments'}` : 'no comments'}`;
+  u.textContent = `${issueWhen(i, asOf(D.issues_fetched, TODAY))} · ${c ? `${c} ${c === 1 ? 'comment' : 'comments'}` : 'no comments'}`;
   m.append(u);
   if (isQuiet(r, D.issues_fetched)) { const x = document.createElement('span'); x.className = 'arch'; x.textContent = `repo quiet since ${r[R.PUSHED].slice(0, 7)}`; m.append(x); }
   for (const t of i[I.LABELS].slice(0, 3)) { const x = document.createElement('span'); x.className = 'tag'; x.textContent = t; m.append(x); }
@@ -140,7 +140,16 @@ function draw() {
     }
     ol.append(li);
   }
-  list.slice(0, state.shown).forEach((x, i) => ol.append(issues ? issueRow(x, i) : row(x, i)));
+  const stale = issues ? staleFrom(list, D.issues_fetched) : -1;
+  list.slice(0, state.shown).forEach((x, i) => {
+    if (i === stale) {
+      const li = document.createElement('li'); li.className = 'sep';
+      const n = list.length - stale;
+      li.textContent = `${stale ? 'Below' : 'All of these'}: ${fmt(n)} ${n === 1 ? 'issue' : 'issues'} with no activity in over a year. Still open, but comment to check it is wanted before you start.`;
+      ol.append(li);
+    }
+    ol.append(issues ? issueRow(x, i) : row(x, i));
+  });
   const more = $('more');
   more.hidden = list.length <= state.shown;
   more.textContent = `Show more (${fmt(list.length - state.shown)} left)`;
