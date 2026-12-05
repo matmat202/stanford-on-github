@@ -240,3 +240,19 @@ export function orgSite(blog) {
   if (!/^https?:$/.test(u.protocol) || u.username || u.password || !u.hostname.includes('.')) return null;
   return { href: u.href, label: (u.host + u.pathname + u.search).replace(/\/$/, '') };
 }
+
+// The website as the org panel shows it, after check_sites.py's visit (`check` is the org's
+// site_check, `checked` the visit's date). A dead address keeps its link, since sites come
+// back, but says what happened; one that forwards to an unrelated domain loses its link,
+// because what is there now is whoever holds the lapsed domain (www.stanfordacm.com ->
+// abadi126ori.com, 2026-12-04). No check, or one the page does not act on: the plain link.
+export function siteLink(blog, check, checked) {
+  const s = orgSite(blog);
+  if (!s) return null;
+  const on = checked ? ` on ${checked}` : '';
+  if (check?.v === 'elsewhere') {
+    return { href: null, label: s.label, note: `now forwards to ${check.to || 'another site'}, which is not this group's${checked ? ` (checked ${checked})` : ''}` };
+  }
+  if (check?.v === 'gone') return { href: s.href, label: s.label, note: `did not load${on}: ${check.why || 'no answer'}` };
+  return { href: s.href, label: s.label, note: null };
+}

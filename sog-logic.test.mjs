@@ -338,6 +338,29 @@ ok('staleNote speaks once the snapshot is two days old',
     L.loosenings({ view: 'issues' }, quietCount).map((c) => [c.what, c.patch, c.n]), [['quiet', { quiet: true }, 4]]);
 }
 
+{ // The website after check_sites.py visited it (2026-12-04): a lapsed domain must not be a link.
+  const S = (b, c, d) => L.siteLink(b, c, d);
+  eq('visited: no check is the plain link', S('nlp.stanford.edu'), { href: 'https://nlp.stanford.edu/', label: 'nlp.stanford.edu', note: null });
+  eq('visited: an ok verdict is the plain link', S('nlp.stanford.edu', { v: 'ok' }, '2026-12-04').note, null);
+  eq('visited: elsewhere drops the link and names where it goes',
+    S('http://www.stanfordacm.com', { v: 'elsewhere', why: 'an unrelated page', to: 'abadi126ori.com' }, '2026-12-04'),
+    { href: null, label: 'www.stanfordacm.com', note: "now forwards to abadi126ori.com, which is not this group's (checked 2026-12-04)" });
+  eq('visited: elsewhere with no host still drops the link', S('x.stanford.edu', { v: 'elsewhere' }, null)?.href, null);
+  eq('visited: gone keeps the link and says why, with the date',
+    S('fanlab.stanford.edu', { v: 'gone', why: 'no such address' }, '2026-12-04'),
+    { href: 'https://fanlab.stanford.edu/', label: 'fanlab.stanford.edu', note: 'did not load on 2026-12-04: no such address' });
+  eq('visited: gone with no date says no date', S('fanlab.stanford.edu', { v: 'gone', why: 'page not found' }, null).note, 'did not load: page not found');
+  eq('visited: a verdict cannot make a link out of an email address', S('m3nt@hotmail.com', { v: 'gone' }, '2026-12-04'), null);
+  ok('shipped: the check date is a date', /^\d{4}-\d{2}-\d{2}$/.test(D.sites_checked ?? ''), D.sites_checked);
+  const acm = D.orgs.find((o) => o.login === 'StanfordACM');
+  eq('shipped: StanfordACM no longer links to its lapsed domain', acm && L.siteLink(acm.site, acm.site_check, D.sites_checked)?.href, null);
+  const checks = D.orgs.filter((o) => o.site_check);
+  eq('shipped: only verdicts the page acts on ship', checks.filter((o) => !['gone', 'elsewhere'].includes(o.site_check.v)).map((o) => o.login), []);
+  ok('shipped: a check rides only on an org that lists a website', checks.every((o) => L.orgSite(o.site)), checks.filter((o) => !L.orgSite(o.site)).map((o) => o.login));
+  ok('shipped: most websites passed their visit', checks.length >= 1 && checks.length <= 25, checks.length);
+  eq('shipped: stanfordnlp is still a plain link', L.siteLink(D.orgs.find((o) => o.login === 'stanfordnlp')?.site, D.orgs.find((o) => o.login === 'stanfordnlp')?.site_check, D.sites_checked)?.note, null);
+}
+
 { // The org panel's website link: the profile field is free text (2026-12-02).
   const site = (b) => { const x = L.orgSite(b); return x && [x.href, x.label]; };
   eq('site: a bare host gets https', site('nlp.stanford.edu'), ['https://nlp.stanford.edu/', 'nlp.stanford.edu']);

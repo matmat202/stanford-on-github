@@ -1,4 +1,4 @@
-import { R, I, topicQuery, filterRepos, sortRepos, filterIssues, sortIssues, isQuiet, staleFrom, issueWhen, fmtStars, fmtGain, ago, asOf, staleNote, isNew, encodeState, decodeState, loosenings, orgSite } from './sog-logic.js';
+import { R, I, topicQuery, filterRepos, sortRepos, filterIssues, sortIssues, isQuiet, staleFrom, issueWhen, fmtStars, fmtGain, ago, asOf, staleNote, isNew, encodeState, decodeState, loosenings, siteLink } from './sog-logic.js';
 
 const $ = (id) => document.getElementById(id);
 const PAGE = 50;
@@ -171,9 +171,13 @@ function drawOrgCard() {
   const links = document.createElement('div'); links.className = 'ol';
   const link = (href, text) => { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; return a; };
   links.append(link(`https://github.com/${o.login}`, `github.com/${o.login}`));
-  const site = orgSite(o.site);
-  if (site) links.append(link(site.href, site.label));
+  const site = siteLink(o.site, o.site_check, D.sites_checked);
+  if (site) {
+    if (site.href) links.append(link(site.href, site.label));
+    else { const x = document.createElement('span'); x.className = 'gone'; x.textContent = site.label; links.append(x); }
+  }
   card.append(links);
+  if (site?.note) { const n = document.createElement('div'); n.className = 'sn'; n.textContent = `${site.label} ${site.note}.`; card.append(n); }
 }
 
 function sync() {
