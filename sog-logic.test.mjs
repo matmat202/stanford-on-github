@@ -279,6 +279,8 @@ ok('staleNote speaks once the snapshot is two days old',
     ['b/top', 'c/tie', 'a/tie', 'b/tie', 'a/small', 'a/lost']);
   ok('rising leaves out a repo whose gain is unknown', !L.filterRepos(rs, kinds, { sort: 'rising', fetched: F }).some((r) => r[0] === 'a/unknown'));
   ok('other sorts keep it', L.filterRepos(rs, kinds, { sort: 'stars', fetched: F }).length === rs.length);
+  eq('unrankedNote', [L.unrankedNote(0, '2026-11-12'), L.unrankedNote(1, '2026-11-12'), L.unrankedNote(1565, '2026-11-12'), L.unrankedNote(undefined, 'x')],
+    ['', '1 not ranked: no star count from 2026-11-12 to compare', '1,565 not ranked: no star count from 2026-11-12 to compare', '']);
   eq('fmtGain', [L.fmtGain(1234), L.fmtGain(37), L.fmtGain(0), L.fmtGain(-4), L.fmtGain(null)], ['+1.2k', '+37', '0', '−4', '']);
   eq('rising round-trips the url', L.decodeState(L.encodeState({ sort: 'rising' }), { langs: new Set(), orgs: new Set() }).sort, 'rising');
 }
@@ -300,7 +302,21 @@ ok('staleNote speaks once the snapshot is two days old',
       return exp !== r[L.R.GAIN]; });
     eq('every shipped gain is stars now minus stars then', off.map((r) => `${r[0]} ${r[L.R.GAIN]}`).slice(0, 5), []);
     const known = D.repos.filter((r) => r[L.R.GAIN] !== null);
-    ok('most repos have a known gain (positive control)', known.length > D.repos.length * 0.9, `${known.length}/${D.repos.length}`);
+    // An org the baseline fetch never saw (found later, as the 48 the repo-search pass added on
+    // 2026-12-05) has no earlier counts, so its repos' gains are unknown -- and only those.
+    const baseOrgs = new Set(Object.keys(base).map((k) => k.split('/')[0]));
+    const seen = D.repos.filter((r) => baseOrgs.has(r[0].split('/')[0].toLowerCase()));
+    eq('a gain is unknown only for an org the baseline never saw', D.repos.filter((r) => r[L.R.GAIN] === null && seen.includes(r)).map((r) => r[0]).slice(0, 5), []);
+    ok('most repos of orgs the baseline saw have a known gain (positive control)', seen.filter((r) => r[L.R.GAIN] !== null).length > seen.length * 0.9 && seen.length > D.repos.length * 0.5, `${seen.filter((r) => r[L.R.GAIN] !== null).length}/${seen.length} of ${D.repos.length}`);
+    // The Rising status line accounts for every repo the stars view shows: ranked + not ranked.
+    for (const org of ['', 'real-stanford', 'stanfordnlp']) {
+      const all = L.filterRepos(D.repos, orgKind, { org, sort: 'stars', fetched: D.fetched }).length;
+      const ranked = L.filterRepos(D.repos, orgKind, { org, sort: 'rising', fetched: D.fetched }).length;
+      const unknown = D.repos.filter((r) => (!org || r[L.R.ORG] === org) && r[L.R.GAIN] === null).length;
+      eq(`rising leaves out exactly the unknown gains (${org || 'all'})`, all - ranked, unknown);
+    }
+    ok('a newly found org is wholly unranked, so its Rising view needs the note', L.filterRepos(D.repos, orgKind, { org: 'real-stanford', sort: 'rising', fetched: D.fetched }).length === 0
+      && L.filterRepos(D.repos, orgKind, { org: 'real-stanford', fetched: D.fetched }).length > 0);
     ok('the rising view is not empty and its top gained stars', (L.sortRepos(L.filterRepos(D.repos, orgKind, { sort: 'rising', fetched: D.fetched }), 'rising')[0] ?? [])[L.R.GAIN] > 0);
     ok('shipped: rising is gain, then stars, then name, pair by pair', ordered(L.sortRepos(known, 'rising'),
       [(a, b) => b[L.R.GAIN] - a[L.R.GAIN], (a, b) => b[L.R.STARS] - a[L.R.STARS], (a, b) => cmp(a[0].toLowerCase(), b[0].toLowerCase())]));

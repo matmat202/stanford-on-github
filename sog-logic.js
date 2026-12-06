@@ -137,6 +137,15 @@ export function issueWhen(i, fetched) {
   return !u || o === u ? `opened ${o}` : `opened ${o} · updated ${u}`;
 }
 
+// What the Rising view's status line says about the repos it leaves out: a group first
+// listed after the baseline fetch has no earlier count, so its repos are not ranked, and
+// a view that silently drops them reads as "this lab gained nothing" (565 repos, 48 orgs,
+// on 2026-12-06).
+export function unrankedNote(n, since) {
+  if (!(n > 0)) return '';
+  return `${n.toLocaleString('en-US')} not ranked: no star count from ${since} to compare`;
+}
+
 // "+1.2k", "+37", "0", "−4": a gain as a row shows it.
 export function fmtGain(n) {
   if (!Number.isFinite(n)) return '';

@@ -15,7 +15,10 @@ has pushed to in the last six months, so there is a maintainer around to review 
 
 ## Which groups count
 
-GitHub's organisation search for "stanford" finds about 850 orgs. An org is kept if its
+Candidates come from GitHub's organisation search for "stanford" (about 850 orgs) and
+from the owners of repos that say "stanford" in their name, description or README: the
+org search never looks at an org's website, so a lab like real-stanford, whose profile
+says Stanford only in `real.stanford.edu`, is found the second way. An org is kept if its
 own profile says Stanford, in its login, name, description, website, email or location.
 That is self-description, not verification. One lab is added by hand because its profile
 never says so: **tatsu-lab** (Tatsunori Hashimoto's group, home of Stanford Alpaca).
@@ -29,6 +32,6 @@ or the word *course* makes a course; *club*, *students* or *hackathon* makes a c
 *Team* deliberately does not, because Stanford MAST, Stanford Web Services and the HIVDB
 team all call themselves one.
 
-`./refetch.sh` re-pulls everything through the local `gh` CLI (~1,500 API calls).
+`./refetch.sh` re-pulls everything through the local `gh` CLI (~3,000 API calls, ~15 minutes).
 
 Not affiliated with Stanford University or GitHub. Built by Claude.

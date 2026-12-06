@@ -1,4 +1,4 @@
-import { R, I, topicQuery, filterRepos, sortRepos, filterIssues, sortIssues, isQuiet, staleFrom, issueWhen, fmtStars, fmtGain, ago, asOf, staleNote, isNew, encodeState, decodeState, loosenings, siteLink } from './sog-logic.js';
+import { R, I, topicQuery, filterRepos, sortRepos, filterIssues, sortIssues, isQuiet, staleFrom, issueWhen, fmtStars, fmtGain, ago, asOf, staleNote, unrankedNote, isNew, encodeState, decodeState, loosenings, siteLink } from './sog-logic.js';
 
 const $ = (id) => document.getElementById(id);
 const PAGE = 50;
@@ -109,7 +109,11 @@ function draw() {
   if (state.kind) bits.push(KIND_LABEL[state.kind].toLowerCase());
   if (state.lang) bits.push(state.lang);
   if (!issues && state.sort === 'new') bits.push(`created in the year to ${D.fetched}`);
-  if (!issues && state.sort === 'rising') bits.push(`by stars gained from ${D.gain_since} to ${D.fetched}`);
+  if (!issues && state.sort === 'rising') {
+    bits.push(`by stars gained from ${D.gain_since} to ${D.fetched}`);
+    const note = unrankedNote(matching({ ...state, sort: 'stars' }).length - list.length, D.gain_since);
+    if (note) bits.push(note);
+  }
   if (issues) bits.push(state.quiet ? 'including quiet repos' : 'active repos only');
   $('status').textContent = bits.join(' · ');
   const slot = $('orgSlot');
