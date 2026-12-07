@@ -132,14 +132,24 @@ eq('issues: org filter', keys(L.filterIssues(iss, repoBy, kinds, { org: 'a', fet
 eq('issues: search title, labels and the repo, every word, accent-blind',
   keys(L.filterIssues(iss, repoBy, kinds, { q: 'cafe docs', fetched: F })), ['a/dspy#12']);
 eq('issues: search reaches the repo description', keys(L.filterIssues(iss, repoBy, kinds, { q: 'prompting retry', fetched: F })), ['a/dspy#10']);
+{ // "good first issue" only, not "help wanted": either spelling, any case, any position in the labels.
+  const fl = (labels) => L.isFirstIssue(['a/x', 1, 't', labels, '', '', 0]);
+  eq('first: the spellings the fetch searched for, any case', [fl(['good first issue']), fl(['Good First Issue']), fl(['good-first-issue']), fl(['bug', 'help wanted', 'good first issue'])], [true, true, true, true]);
+  eq('first: help wanted, a lookalike, or no label is not', [fl(['help wanted']), fl(['good first issues']), fl(['not a good first issue']), fl([])], [false, false, false, false]);
+  eq('issues: first keeps only first issues, and stacks with quiet', keys(L.filterIssues(iss, repoBy, kinds, { first: true, quiet: true, fetched: F })), ['c/cs336#4', 'b/glove#2', 'a/dspy#12']);
+  eq('issues: first stacks with the org filter', keys(L.filterIssues(iss, repoBy, kinds, { first: true, org: 'a', fetched: F })), ['a/dspy#12']);
+  eq('issues: first off keeps help wanted', keys(L.filterIssues(iss, repoBy, kinds, { first: false, org: 'a', fetched: F })), ['a/dspy#10', 'a/dspy#12']);
+  eq('url: first is written as first=1 and read back', [L.encodeState({ view: 'issues', first: true }), L.decodeState('?view=issues&first=1', { langs: new Set(), orgs: new Set() }).first], ['?view=issues&first=1', true]);
+  eq('url: first off is not written', L.encodeState({ view: 'issues', first: false }), '?view=issues');
+}
 eq('url state round-trips view and quiet', L.decodeState(L.encodeState({ view: 'issues', quiet: true, kind: 'lab', sort: 'stars' }), { langs: new Set(), orgs: new Set() }),
-  { view: 'issues', quiet: true, kind: 'lab', lang: '', org: '', q: '', sort: 'stars' });
+  { view: 'issues', quiet: true, first: false, kind: 'lab', lang: '', org: '', q: '', sort: 'stars' });
 eq('default view is not written to the url', L.encodeState({ view: 'repos', quiet: false, sort: 'stars' }), '');
 eq('a bad view falls back to repos', L.decodeState('?view=bogus', { langs: new Set(), orgs: new Set() }).view, 'repos');
 const ctx = { langs: new Set(['Python']), orgs: new Set(['a']) };
 eq('state encodes, defaults omitted', L.encodeState({ kind: 'lab', lang: 'Python', org: '', q: ' llm ', sort: 'stars' }), '?kind=lab&lang=Python&q=llm');
-eq('state round-trips', L.decodeState(L.encodeState({ kind: 'course', lang: 'Python', org: 'a', q: 'x y', sort: 'new' }), ctx), { view: 'repos', quiet: false, kind: 'course', lang: 'Python', org: 'a', q: 'x y', sort: 'new' });
-eq('unknown values fall back', L.decodeState('?kind=evil&lang=Cobol&org=zz&sort=bad', ctx), { view: 'repos', quiet: false, kind: '', lang: '', org: '', q: '', sort: 'stars' });
+eq('state round-trips', L.decodeState(L.encodeState({ kind: 'course', lang: 'Python', org: 'a', q: 'x y', sort: 'new' }), ctx), { view: 'repos', quiet: false, first: false, kind: 'course', lang: 'Python', org: 'a', q: 'x y', sort: 'new' });
+eq('unknown values fall back', L.decodeState('?kind=evil&lang=Cobol&org=zz&sort=bad&first=yes', ctx), { view: 'repos', quiet: false, first: false, kind: '', lang: '', org: '', q: '', sort: 'stars' });
 
 // --- the shipped data -------------------------------------------------------------------
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -184,6 +194,13 @@ ok('the new-this-year view is not empty', D.repos.some((r) => L.isNew(r, D.fetch
 const shownBy = new Map(D.repos.map((r) => [r[0], r]));
 ok('there are open first issues', D.issues.length > 50, D.issues.length);
 ok('the default issue view is not empty', L.filterIssues(D.issues, shownBy, orgKind, { fetched: D.issues_fetched }).length > 20);
+// Each issue is here for a label, and the cut to four labels must not drop it: legion#1352's
+// "good first issue" was its fifth, so the first-issue filter hid it (2026-12-07).
+eq('every shipped issue still carries the label it was fetched for',
+  D.issues.filter((i) => !i[L.I.LABELS].some((x) => /^(good[- ]first[- ]issue|help wanted)$/i.test(x))).map((i) => `${i[0]}#${i[1]}`).slice(0, 5), []);
+{ const all = L.filterIssues(D.issues, shownBy, orgKind, { fetched: D.issues_fetched }).length;
+  const first = L.filterIssues(D.issues, shownBy, orgKind, { fetched: D.issues_fetched, first: true }).length;
+  ok('the first-issue view is not empty, and is a real cut of the default one', first > 20 && first < all, `${first} of ${all}`); }
 ok('every issue is in a listed, unarchived repo', D.issues.every((i) => shownBy.has(i[0]) && !shownBy.get(i[0])[7]));
 ok('issues ship newest update first', D.issues.every((i, k) => k === 0 || D.issues[k - 1][5] >= i[5]));
 // Every adjacent pair of the whole shipped list, sorted, must be in the documented order:
@@ -207,8 +224,11 @@ if (raw) {
   // Read through the page's own column map, each shipped issue says what GitHub said.
   const byKey = new Map(raw.items.map((i) => [`${i.repo}#${i.number}`, i]));
   const off = D.issues.filter((i) => { const g = byKey.get(`${i[L.I.REPO]}#${i[L.I.NUM]}`);
-    // build.py trims titles and keeps four labels; the rest it passes through as GitHub wrote it.
-    return !g || g.title.trim() !== i[L.I.TITLE] || !i[L.I.LABELS].every((x, k) => g.labels[k] === x) || g.created_at.slice(0, 10) !== i[L.I.CREATED]
+    // build.py trims titles and keeps four labels, the ones the fetch searched for first; the
+    // rest it passes through as GitHub wrote it.
+    const lb = i[L.I.LABELS], pick = (x) => /^(good[- ]first[- ]issue|help wanted)$/i.test(x);
+    return !g || g.title.trim() !== i[L.I.TITLE] || lb.length !== Math.min(4, g.labels.length) || !lb.every((x) => g.labels.includes(x))
+      || !g.labels.filter(pick).every((x) => lb.includes(x)) || g.created_at.slice(0, 10) !== i[L.I.CREATED]
       || g.updated_at.slice(0, 10) !== i[L.I.UPDATED] || g.comments !== i[L.I.COMMENTS]; });
   eq('every issue row matches GitHub\'s, column for column', off.map((i) => `${i[0]}#${i[1]}`).slice(0, 5), []);
 }
@@ -352,6 +372,12 @@ ok('staleNote speaks once the snapshot is two days old',
   const quietCount = (st) => (st.quiet ? 4 : 0);
   eq('loosen: the quiet way out patches quiet true, and its number is what that shows',
     L.loosenings({ view: 'issues' }, quietCount).map((c) => [c.what, c.patch, c.n]), [['quiet', { quiet: true }, 4]]);
+  // Filtered to first issues and empty: the way out lets help wanted back in, patching first OFF.
+  const firstCount = (st) => (st.first ? 0 : 3) + (st.quiet ? 4 : 0);
+  eq('loosen: first offers including help wanted, with what that shows',
+    L.loosenings({ view: 'issues', first: true, quiet: true }, firstCount).map((c) => [c.what, c.patch, c.n]), [['first', { first: false }, 7]]);
+  eq('loosen: first is not offered when it is off, nor on the repos view',
+    [L.loosenings({ view: 'issues', quiet: true }, () => 5).map((c) => c.what), L.loosenings({ view: 'repos', first: true }, () => 5).map((c) => c.what)], [[], []]);
 }
 
 { // The website after check_sites.py visited it (2026-12-04): a lapsed domain must not be a link.

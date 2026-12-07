@@ -101,12 +101,18 @@ export const isQuiet = (repo, fetched) => !repo || !repo[R.PUSHED] || t(fetched)
 
 // repoBy maps full_name -> repo row, so the repo-level filters (kind, language, org) and
 // the search over the repo's own description apply to its issues too.
-export function filterIssues(issues, repoBy, orgKind, { kind = '', lang = '', org = '', q = '', quiet = false, fetched, orgName } = {}) {
+// Half the list is labelled only "help wanted", which a project uses for work it wants done,
+// not work sized for a newcomer (157 of 326 on 2026-12-06). `first` keeps the ones a
+// maintainer marked as a first issue, in either spelling the fetch searched for.
+export const isFirstIssue = (i) => i[I.LABELS].some((l) => fold(l).replace(/-/g, ' ') === 'good first issue');
+
+export function filterIssues(issues, repoBy, orgKind, { kind = '', lang = '', org = '', q = '', quiet = false, first = false, fetched, orgName } = {}) {
   const words = terms(q);
   return issues.filter((i) => {
     const r = repoBy.get(i[I.REPO]);
     if (!r) return false;
     if (!quiet && isQuiet(r, fetched)) return false;
+    if (first && !isFirstIssue(i)) return false;
     if (kind && orgKind.get(r[R.ORG]) !== kind) return false;
     if (lang && r[R.LANG] !== lang) return false;
     if (org && r[R.ORG] !== org) return false;
@@ -192,6 +198,7 @@ export function encodeState(s) {
     if (v && v !== def) p.set(k, v);
   }
   if (s.quiet) p.set('quiet', '1');
+  if (s.first) p.set('first', '1');
   const out = p.toString();
   return out ? `?${out}` : '';
 }
@@ -201,6 +208,7 @@ export function decodeState(search, { langs, orgs }) {
   return {
     view: pick('view', (v) => VIEWS.includes(v)) || 'repos',
     quiet: p.get('quiet') === '1',
+    first: p.get('first') === '1',
     kind: pick('kind', (v) => KINDS.includes(v)),
     lang: pick('lang', (v) => langs.has(v)),
     org: pick('org', (v) => orgs.has(v)),
@@ -211,11 +219,11 @@ export function decodeState(search, { langs, orgs }) {
 
 // When a view comes up empty, the ways out: each relaxes ONE thing the visitor set (drops
 // the group, the language, the kind, one search word, widens a sort-implied window, or
-// lets quiet repos' issues in) and is offered only if it would show something. `count`
+// lets quiet repos' issues or help-wanted-only ones in) and is offered only if it would show something. `count`
 // runs the page's own filter on a candidate state, so a suggestion's number is exactly
 // what tapping it shows. Most results first, ties in the order below; at most four.
 export function loosenings(state, count) {
-  const s = { kind: '', lang: '', org: '', q: '', sort: 'stars', quiet: false, view: 'repos', ...state };
+  const s = { kind: '', lang: '', org: '', q: '', sort: 'stars', quiet: false, first: false, view: 'repos', ...state };
   const out = [];
   const add = (what, patch, word) => out.push({ what, patch, word, i: out.length });
   if (s.org) add('org', { org: '' });
@@ -223,6 +231,7 @@ export function loosenings(state, count) {
   if (s.kind) add('kind', { kind: '' });
   if (s.view === 'repos' && (s.sort === 'new' || s.sort === 'rising')) add('sort', { sort: 'stars' });
   if (s.view === 'issues' && !s.quiet) add('quiet', { quiet: true });
+  if (s.view === 'issues' && s.first) add('first', { first: false });
   const words = [...new Set(s.q.trim().split(/\s+/).filter(Boolean))];
   if (words.length === 1) add('q', { q: '' }, words[0]);
   else words.forEach((w, k) => add('word', { q: words.filter((_, j) => j !== k).join(' ') }, w));

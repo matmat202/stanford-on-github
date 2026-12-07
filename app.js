@@ -10,7 +10,7 @@ let orgKind = new Map();
 let orgName = new Map();
 let repoBy = new Map();
 let orgBy = new Map();
-const state = { view: 'repos', quiet: false, kind: '', lang: '', org: '', q: '', sort: 'stars', shown: PAGE };
+const state = { view: 'repos', quiet: false, first: false, kind: '', lang: '', org: '', q: '', sort: 'stars', shown: PAGE };
 // The visitor's own calendar date, for the words "today" and "N days ago".
 const TODAY = ((d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date());
 const fmt = (n) => n.toLocaleString('en-US');
@@ -96,6 +96,7 @@ function loosenLabel(c) {
   if (c.what === 'kind') return `Everything, not just ${KIND_LABEL[state.kind].toLowerCase()}`;
   if (c.what === 'sort') return state.sort === 'new' ? 'Any year, by stars' : 'Every repo, by stars';
   if (c.what === 'quiet') return 'Include quiet repos';
+  if (c.what === 'first') return 'Include help wanted issues';
   if (c.what === 'q') return `Without the search “${c.word}”`;
   return `Without “${c.word}”`;
 }
@@ -114,8 +115,11 @@ function draw() {
     const note = unrankedNote(matching({ ...state, sort: 'stars' }).length - list.length, D.gain_since);
     if (note) bits.push(note);
   }
+  if (issues && state.first) bits.push('labelled good first issue');
   if (issues) bits.push(state.quiet ? 'including quiet repos' : 'active repos only');
   $('status').textContent = bits.join(' · ');
+  // The toggle says what it would keep of what the other filters show: "(9 of 20)".
+  if (issues) $('firstN').textContent = `(${fmt(matching({ ...state, first: true }).length)} of ${fmt(matching({ ...state, first: false }).length)})`;
   const slot = $('orgSlot');
   slot.replaceChildren();
   if (state.org) {
@@ -193,6 +197,8 @@ function sync() {
   $('sortWrap').hidden = state.view === 'issues';
   $('quietRow').hidden = state.view !== 'issues';
   $('quiet').checked = state.quiet;
+  $('firstRow').hidden = state.view !== 'issues';
+  $('first').checked = state.first;
   if ($('q').value !== state.q) $('q').value = state.q;
 }
 
@@ -251,6 +257,7 @@ async function main() {
   lang.addEventListener('change', () => set({ lang: lang.value }));
   $('sort').addEventListener('change', () => set({ sort: $('sort').value }));
   $('quiet').addEventListener('change', () => set({ quiet: $('quiet').checked }));
+  $('first').addEventListener('change', () => set({ first: $('first').checked }));
   let t;
   $('q').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => set({ q: $('q').value.slice(0, 80) }), 150); });
   $('more').addEventListener('click', () => { state.shown += PAGE * 2; draw(); });
