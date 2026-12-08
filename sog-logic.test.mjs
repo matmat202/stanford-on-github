@@ -248,11 +248,27 @@ if (gh) {
   // The same for repos, against GitHub's API records (fetch.py, data/github.raw.json).
   const byName = new Map(gh.repos.map((r) => [r.full_name, r]));
   const off = D.repos.filter((r) => { const g = byName.get(r[L.R.NAME]);
-    return !g || g.stargazers_count !== r[L.R.STARS] || g.forks_count !== r[L.R.FORKS] || (g.language || '') !== (r[L.R.LANG] || '')
+    return !g || g.stargazers_count !== r[L.R.STARS] || g.forks_count !== r[L.R.FORKS] || (g.language || '').toLowerCase() !== (r[L.R.LANG] || '').toLowerCase()
       || g.created_at.slice(0, 10) !== r[L.R.CREATED] || g.pushed_at.slice(0, 10) !== r[L.R.PUSHED] || !!g.archived !== !!r[L.R.ARCHIVED]
-      // topics are cut to four, descriptions shortened, orgs canonically cased by build.py
+      // topics are cut to four, descriptions shortened, orgs and languages canonically cased by build.py
       || !r[L.R.TOPICS].every((x, k) => g.topics[k] === x) || g.org.toLowerCase() !== r[L.R.ORG].toLowerCase(); });
   eq('every repo row matches GitHub\'s, column for column', off.map((r) => r[0]).slice(0, 5), []);
+}
+// One language, one spelling (2026-12-08). GitHub's repo record keeps the name its detector
+// used when it last ran, so "Matlab" and "MATLAB" were two menu entries and either one hid
+// the other's repos (17 of 77). build.py takes the spelling of the most recently pushed repo.
+{
+  const folds = new Map();
+  for (const l of D.languages) folds.set(l.toLowerCase(), [...(folds.get(l.toLowerCase()) || []), l]);
+  eq('no two menu languages differ only by case', [...folds.values()].filter((v) => v.length > 1), []);
+  const menu = new Set(D.languages);
+  eq('every repo\'s language is a menu entry, spelled the same', D.repos.filter((r) => r[L.R.LANG] && !menu.has(r[L.R.LANG])).map((r) => r[0]).slice(0, 5), []);
+  if (gh) {
+    const spelled = new Set(gh.repos.filter((r) => r.language).map((r) => r.language));
+    ok('the extract does hold a language in two spellings (positive control)', spelled.has('Matlab') && spelled.has('MATLAB'));
+    eq('the MATLAB filter finds the repos GitHub still calls "Matlab"', ['cvxgrp/proximal', 'CovertLab/WholeCell'].map((n) => L.filterRepos(D.repos, orgKind, { lang: 'MATLAB', fetched: D.fetched }).some((r) => r[0] === n)), [true, true]);
+    eq('the current names win: MATLAB, WDL, Fortran', ['matlab', 'wdl', 'fortran'].map((k) => D.languages.find((l) => l.toLowerCase() === k)), ['MATLAB', 'WDL', 'Fortran']);
+  }
 }
 
 // --- stem's two length guards, and topicQuery -----------------------------------------
