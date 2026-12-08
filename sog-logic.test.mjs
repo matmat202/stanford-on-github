@@ -150,6 +150,11 @@ const ctx = { langs: new Set(['Python']), orgs: new Set(['a']) };
 eq('state encodes, defaults omitted', L.encodeState({ kind: 'lab', lang: 'Python', org: '', q: ' llm ', sort: 'stars' }), '?kind=lab&lang=Python&q=llm');
 eq('state round-trips', L.decodeState(L.encodeState({ kind: 'course', lang: 'Python', org: 'a', q: 'x y', sort: 'new' }), ctx), { view: 'repos', quiet: false, first: false, kind: 'course', lang: 'Python', org: 'a', q: 'x y', sort: 'new' });
 eq('unknown values fall back', L.decodeState('?kind=evil&lang=Cobol&org=zz&sort=bad&first=yes', ctx), { view: 'repos', quiet: false, first: false, kind: '', lang: '', org: '', q: '', sort: 'stars' });
+{ // a link shared before the "Matlab"/"MATLAB" merge (2026-12-08) still lands on MATLAB
+  const lc = { langs: new Set(['Python', 'MATLAB', 'WDL']), orgs: new Set() };
+  eq('url: an old spelling of a language finds the menu entry', ['Matlab', 'wdl', 'MATLAB', 'python'].map((v) => L.decodeState('?lang=' + v, lc).lang), ['MATLAB', 'WDL', 'MATLAB', 'Python']);
+  eq('url: an unknown or empty language still falls back', ['Cobol', '', 'MATLA'].map((v) => L.decodeState('?lang=' + v, lc).lang), ['', '', '']);
+}
 
 // --- the shipped data -------------------------------------------------------------------
 const here = fileURLToPath(new URL('.', import.meta.url));

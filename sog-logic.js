@@ -210,7 +210,8 @@ export function decodeState(search, { langs, orgs }) {
     quiet: p.get('quiet') === '1',
     first: p.get('first') === '1',
     kind: pick('kind', (v) => KINDS.includes(v)),
-    lang: pick('lang', (v) => langs.has(v)),
+    // case-blind: a link shared before build.py merged "Matlab" into "MATLAB" still filters
+    lang: langs.has(p.get('lang')) ? p.get('lang') : [...langs].find((l) => l.toLowerCase() === (p.get('lang') || '').toLowerCase()) || '',
     org: pick('org', (v) => orgs.has(v)),
     q: (p.get('q') || '').slice(0, 80),
     sort: pick('sort', (v) => SORTS.includes(v)) || 'stars',
