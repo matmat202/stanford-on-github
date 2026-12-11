@@ -484,5 +484,33 @@ ok('staleNote speaks once the snapshot is two days old',
   ok('shipped: every issue after the divider is stale, none before it', k >= 0 && shown.every((i, j) => L.isStaleIssue(i, D.issues_fetched) === (j >= k)), `k=${k}`);
 }
 
+// GitHub's inline markup, drawn as GitHub draws it (2026-12-10). codeSpans splits on
+// paired backticks only; build.py turns :shortcode: into the emoji.
+eq('code: one span mid-title', L.codeSpans('`gettid` should be wrapped'), [['gettid', true], [' should be wrapped', false]]);
+eq('code: two spans, text between and after', L.codeSpans('a `b` c `d` e'), [['a ', false], ['b', true], [' c ', false], ['d', true], [' e', false]]);
+eq('code: a lone backtick stays text', L.codeSpans("it's `odd"), [["it's `odd", false]]);
+eq('code: the third backtick of three stays text', L.codeSpans('`x` and `y'), [['x', true], [' and `y', false]]);
+eq('code: an empty or blank pair is not code', L.codeSpans('a `` b ` ` c'), [['a `` b ` ` c', false]]);
+eq('code: inner spaces are kept', L.codeSpans('`invest --version`'), [['invest --version', true]]);
+eq('code: no backticks, one text piece', L.codeSpans('plain'), [['plain', false]]);
+eq('code: empty string, no pieces', L.codeSpans(''), []);
+eq('code: the pieces rejoin to the text minus the paired ticks', L.codeSpans('x `a` y `b').map(([t, c]) => c ? `\`${t}\`` : t).join(''), 'x `a` y `b');
+let appSrc = '';
+try { appSrc = readFileSync(here + 'app.js', 'utf8'); } catch { /* no app.js: nothing to check */ }
+if (appSrc) ok('app: descriptions and issue titles go through codeSpans', (appSrc.match(/withCode\(/g) || []).length >= 3 && /withCode\(d, r\[R\.DESC\]\)/.test(appSrc) && /withCode\(a, i\[I\.TITLE\]\)/.test(appSrc));
+if (appSrc) ok('app: withCode builds nodes, never HTML', /function withCode[\s\S]*?\n}/.test(appSrc) && !/innerHTML|insertAdjacentHTML/.test(appSrc.match(/function withCode[\s\S]*?\n}/)[0]) && /c\.textContent = s/.test(appSrc));
+{
+  const shipped = [...D.repos.map((r) => r[1]), ...D.issues.map((i) => i[2]), ...D.orgs.map((o) => o.desc || '')];
+  ok('shipped: backticked text exists for codeSpans to draw (positive control)', shipped.some((s) => L.codeSpans(s).some(([, c]) => c)));
+  let emoji = null;
+  try { emoji = JSON.parse(readFileSync(raw_dir + 'emoji.json', 'utf8')); } catch { /* staged copy: no map */ }
+  if (emoji) {
+    ok('emoji map: the names seen raw on 2026-12-10 are in it', ['shrimp', 'evergreen_tree', 'building_construction', 'performing_arts'].every((k) => emoji[k]));
+    const raw_left = shipped.filter((s) => [...s.matchAll(/(?<![\w:]):([a-z0-9_+-]+):(?![\w:])/g)].some((m) => emoji[m[1]]));
+    eq('shipped: no :shortcode: GitHub would draw as an emoji is left raw', raw_left, []);
+    ok('shipped: the four emoji descriptions now start with the emoji', ['🦐 Electromagnetic', '🌲 A tool for converting PDF', '🎭 Coupled-mode'].every((p) => D.repos.some((r) => r[1].startsWith(p))));
+  }
+}
+
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

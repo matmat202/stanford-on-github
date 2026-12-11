@@ -1,4 +1,4 @@
-import { R, I, topicQuery, filterRepos, sortRepos, filterIssues, sortIssues, isQuiet, staleFrom, issueWhen, fmtStars, fmtGain, ago, asOf, staleNote, unrankedNote, isNew, encodeState, decodeState, loosenings, siteLink } from './sog-logic.js';
+import { R, I, codeSpans, topicQuery, filterRepos, sortRepos, filterIssues, sortIssues, isQuiet, staleFrom, issueWhen, fmtStars, fmtGain, ago, asOf, staleNote, unrankedNote, isNew, encodeState, decodeState, loosenings, siteLink } from './sog-logic.js';
 
 const $ = (id) => document.getElementById(id);
 const PAGE = 50;
@@ -25,7 +25,7 @@ function row(r, i) {
   const os = document.createElement('span'); os.className = 'o'; os.textContent = `${o}/`;
   a.append(os, n);
   body.append(a);
-  if (r[R.DESC]) { const d = document.createElement('div'); d.className = 'd'; d.textContent = r[R.DESC]; body.append(d); }
+  if (r[R.DESC]) { const d = document.createElement('div'); d.className = 'd'; withCode(d, r[R.DESC]); body.append(d); }
   const m = document.createElement('div'); m.className = 'm';
   const s = document.createElement('span'); s.className = 's'; s.textContent = `★ ${fmtStars(r[R.STARS])}`;
   s.title = `${fmt(r[R.STARS])} stars`;
@@ -57,6 +57,15 @@ function orgButton(org) {
   return b;
 }
 
+// Text with its `code` drawn as <code>, built as nodes so a title can never inject markup.
+function withCode(el, text) {
+  for (const [s, code] of codeSpans(text)) {
+    if (!code) { el.append(s); continue; }
+    const c = document.createElement('code'); c.textContent = s; el.append(c);
+  }
+  return el;
+}
+
 function issueRow(i, k) {
   const r = repoBy.get(i[I.REPO]);
   const li = document.createElement('li');
@@ -64,7 +73,7 @@ function issueRow(i, k) {
   const body = document.createElement('div');
   const a = document.createElement('a');
   a.className = 'it'; a.href = `https://github.com/${i[I.REPO]}/issues/${i[I.NUM]}`; a.target = '_blank'; a.rel = 'noopener';
-  a.textContent = i[I.TITLE];
+  withCode(a, i[I.TITLE]);
   const where = document.createElement('div'); where.className = 'ir';
   where.textContent = `${i[I.REPO]} #${i[I.NUM]}`;
   body.append(a, where);

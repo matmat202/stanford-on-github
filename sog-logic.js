@@ -95,6 +95,24 @@ export function sortRepos(list, sort = 'stars') {
   return out.sort((a, b) => b[R.STARS] - a[R.STARS] || byName(a, b));
 }
 
+// GitHub shows `backticks` in a title or description as code; the API returns the raw
+// text, so "`gettid` should be wrapped in syscall" read with its backticks (16 shipped
+// strings, 2026-12-10). Split into [text, isCode] pieces for the page to draw as nodes,
+// never as HTML. A backtick with no partner stays a backtick, as on GitHub, and so does an
+// empty pair, one whose content is only spaces, or a tick inside a longer run.
+export function codeSpans(s) {
+  const out = [];
+  const re = /(?<!`)`([^`]*[^`\s][^`]*)`(?!`)/g;  // a ``double`` run is not a pair of singles
+  let at = 0, m;
+  while ((m = re.exec(s))) {
+    if (m.index > at) out.push([s.slice(at, m.index), false]);
+    out.push([m[1], true]);
+    at = re.lastIndex;
+  }
+  if (at < s.length) out.push([s.slice(at), false]);
+  return out;
+}
+
 // A repo is "quiet" when nobody has pushed to it in the 183 days before the snapshot:
 // an issue there is open, but nobody may be around to review the pull request.
 export const isQuiet = (repo, fetched) => !repo || !repo[R.PUSHED] || t(fetched) - t(repo[R.PUSHED]) > 183 * DAY;
