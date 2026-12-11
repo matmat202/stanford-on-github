@@ -492,6 +492,13 @@ eq('code: a lone backtick stays text', L.codeSpans("it's `odd"), [["it's `odd", 
 eq('code: the third backtick of three stays text', L.codeSpans('`x` and `y'), [['x', true], [' and `y', false]]);
 eq('code: an empty or blank pair is not code', L.codeSpans('a `` b ` ` c'), [['a `` b ` ` c', false]]);
 eq('code: inner spaces are kept', L.codeSpans('`invest --version`'), [['invest --version', true]]);
+// Padding INSIDE a span, which is what told the two `[^`]* -> [`]*` survivors from the
+// original (bin/mutate grew regex operators 2026-12-11; before that L105 generated no
+// mutants at all). Each kills one side: the first `[^`]*` is the only thing that lets a
+// span open on whitespace, the third is the only thing that lets one close on it. A pair
+// that is ONLY whitespace is still not code -- that is the `a `` b ` ` c` case above.
+eq('code: a span may open with a space and keeps it', L.codeSpans('` a`'), [[' a', true]]);
+eq('code: a span may close with a space and keeps it', L.codeSpans('`a `'), [['a ', true]]);
 eq('code: no backticks, one text piece', L.codeSpans('plain'), [['plain', false]]);
 eq('code: empty string, no pieces', L.codeSpans(''), []);
 eq('code: the pieces rejoin to the text minus the paired ticks', L.codeSpans('x `a` y `b').map(([t, c]) => c ? `\`${t}\`` : t).join(''), 'x `a` y `b');
