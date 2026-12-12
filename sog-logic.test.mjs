@@ -301,6 +301,20 @@ eq('topicQuery keeps a falsy-but-present topic', L.topicQuery(0), '0');
 eq('topicQuery of an absent topic is empty', [L.topicQuery(null), L.topicQuery(undefined)], ['', '']);
 // kills L38 `.slice(0, 80)` -> `.slice(0, 81)`
 eq('topicQuery is capped at 80 characters', L.topicQuery('a'.repeat(100)).length, 80);
+// Every regex above and in fold()/stem()/cut() was only ever given one well-formed
+// occurrence, so no /g, no ^ and no $ in any of them was observed. One input per flag.
+eq('fold strips every accent, not just the first', L.fold('Café Crédit'), 'cafe credit');
+eq('topicQuery replaces every separator run', L.topicQuery('deep_learning-ai'), 'deep learning ai');
+// "buses" ends in "es", not in ss/us/is -- the guard is anchored, and unanchored the "us"
+// inside the word would protect it.
+eq('stem: ss/us/is only protects a word that ENDS in one', L.stem('buses'), 'buse');
+// cut() refuses a word that is not wholly [a-z0-9]: one with a hyphen or a dot is a repo
+// name fragment, not a word to root. Both ends of that guard matter.
+eq('root: a leading non-letter is not a word', L.root('-parser'), '');
+eq('root: a non-letter anywhere is not a word', L.root('data-parser'), '');
+// The undone double must be AT THE END of the cut root: "follower" -> "follow" keeps its
+// "ll", which an unanchored check would read as a doubled consonant and shorten to "follo".
+eq('root: only a doubled consonant at the END is undone', L.root('follower'), 'follow');
 
 eq('asOf moves the clock forward to the visitor’s today', L.asOf('2026-10-26', '2026-11-12'), '2026-11-12');
 eq('asOf never runs earlier than the snapshot', L.asOf('2026-11-12', '2026-10-26'), '2026-11-12');
@@ -434,6 +448,14 @@ ok('staleNote speaks once the snapshot is two days old',
   // A bare 'javascript:alert(1)' has no host, so the dotted-host rule alone refused it and a
   // dropped protocol check still passed; this one has a host, and only the protocol check stops it.
   eq('site: no javascript: links even with a dotted host', site('javascript://x.stanford.edu/%0aalert(1)'), null);
+  // Both ends of the scheme tests are load-bearing. The "does it already have a scheme"
+  // probe is anchored, so a host starting with a digit gets https:// like any other bare
+  // host instead of being read as a scheme and thrown out...
+  eq('site: a host starting with a digit is still a bare host',
+     site('1lab.stanford.edu:8080'), ['https://1lab.stanford.edu:8080/', '1lab.stanford.edu:8080']);
+  // ...and the protocol test is anchored too, so a scheme that merely ENDS in "http" is not
+  // http. Unanchored, "xhttp://x.stanford.edu" passes every other check and links out.
+  eq('site: a scheme ending in http is not http', site('xhttp://lab.stanford.edu'), null);
   eq('site: no ftp links', site('ftp://files.stanford.edu'), null);
   eq('site: no mailto: links', site('mailto:a@stanford.edu'), null);
   eq('site: words after the address are not part of the link', site('cs.stanford.edu/people (old site)'), null);
